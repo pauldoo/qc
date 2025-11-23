@@ -1,13 +1,10 @@
 use std::{
-    iter::Sum,
-    ops::{Add, Mul},
-    rc::Rc,
-    usize,
+    fmt::Display, iter::Sum, ops::{Add, Mul}, rc::Rc, usize
 };
 
-use num_traits::{One, Zero};
+use num_traits::{Euclid, One, Zero};
 
-use crate::Conjugate;
+use crate::{ApproxEq, Conjugate};
 
 #[derive(PartialEq, Clone, Debug)]
 pub struct Matrix<T, const ROWS: usize, const COLS: usize> {
@@ -16,6 +13,7 @@ pub struct Matrix<T, const ROWS: usize, const COLS: usize> {
 
 pub type ColumnVector<T, const N: usize> = Matrix<T, N, 1>;
 pub type RowVector<T, const N: usize> = Matrix<T, 1, N>;
+
 
 impl<T, const ROWS: usize, const COLS: usize> Matrix<T, ROWS, COLS> {
     pub fn from_fn<F>(mut f: F) -> Self where 
@@ -49,6 +47,12 @@ impl<T, const ROWS: usize, const COLS: usize> Matrix<T, ROWS, COLS> {
     }
 }
 
+impl<T: Copy> Matrix<T, 1, 1> {
+    pub fn only_element(&self) -> T {
+        self.elems()[0][0]
+    }
+}
+
 impl<T: Default, const ROWS: usize, const COLS: usize> Default for Matrix<T, ROWS, COLS> {
     fn default() -> Self {
         Self::from_fn(|_, _| Default::default())
@@ -66,6 +70,40 @@ impl<T: Clone, const ROWS: usize, const COLS: usize> Matrix<T, ROWS, COLS> {
    }
 }
 
+impl<T: ApproxEq, const ROWS: usize, const COLS: usize> ApproxEq for Matrix<T, ROWS, COLS> {
+    fn aeq(&self, other: &Self) -> bool {
+        self.elems().as_flattened().aeq(other.elems().as_flattened())
+    }
+}
+
+impl<T: Display, const ROWS: usize, const COLS: usize> Display for Matrix<T, ROWS, COLS> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "[")?;
+        if ROWS >= 2 {
+            write!(f, "\n")?;
+        }        
+        for (i, row) in self.elems().iter().enumerate() {
+            if i >= 1 {
+                write!(f, ",\n")?;
+            }
+            write!(f, "[")?;
+            for (i, e) in row.iter().enumerate() {
+                if i >= 1 {
+                    write!(f, ", ")?;
+                }
+                write!(f, "{}", e)?;
+
+            }
+            write!(f, "]")?;
+        }
+        if ROWS >= 2 {
+            write!(f, "\n")?;
+        }        
+        write!(f, "]")?;
+        Ok(())
+    }
+}
+
 impl<T: Conjugate, const ROWS: usize, const COLS: usize> Conjugate for Matrix<T, ROWS, COLS> {
 
     fn conjugate(self: &Self) -> Self {
@@ -77,8 +115,20 @@ impl<T: Conjugate, const ROWS: usize, const COLS: usize> Conjugate for Matrix<T,
 }
 
 impl<T: Conjugate + Clone, const ROWS: usize, const COLS: usize> Matrix<T, ROWS, COLS> {
-    fn adjunct(self: &Self) -> Matrix<T, COLS, ROWS> {
+    pub fn adjoint(self: &Self) -> Matrix<T, COLS, ROWS> {
         self.conjugate().transpose()
+    }
+}
+
+impl<T: Copy + Mul, const ROWS: usize, const COLS: usize> Matrix<T, ROWS, COLS> {
+    pub fn tensor<const RHS_ROWS: usize, const RHS_COLS: usize>(&self, rhs: &Matrix<T, RHS_ROWS, RHS_COLS>) -> 
+        Matrix<<T as Mul>::Output, {ROWS * RHS_ROWS}, {COLS * RHS_COLS}>
+    {
+        let src1 = self.elems();
+        let src2 = rhs.elems();
+        Matrix::<<T as Mul>::Output, {ROWS * RHS_ROWS}, {COLS * RHS_COLS}>::from_fn(|r, c| {
+            src1[r / RHS_ROWS][c / RHS_COLS] * src2[r % RHS_ROWS][c % RHS_COLS]
+        })
     }
 }
 
@@ -247,13 +297,36 @@ mod tests {
         ]));
     }
     #[test]
-    fn adjunct() {
+    fn adjoint() {
         let a: Matrix<Complex, 1, 2> = Matrix::from_array(&[
             [Complex::from(1, 2), Complex::from(3, 4)]
         ]);
 
-        assert_eq!(a.adjunct(), Matrix::from_array(&[
+        assert_eq!(a.adjoint(), Matrix::from_array(&[
             [Complex::from(1, -2)], [Complex::from(3, -4)]
+        ]));
+    }
+
+    #[test]
+    fn tensor() {
+        let a = Matrix::row(&[1, 2]);
+        let b = Matrix::row(&[3, 4, 5]);
+
+        let at = a.transpose();
+        let bt = b.transpose();
+
+        assert_eq!(a.tensor(&b), Matrix::row(&[3, 4, 5, 6, 8, 10]));
+        assert_eq!(at.tensor(&bt), Matrix::col(&[3, 4, 5, 6, 8, 10]));
+
+        assert_eq!(a.tensor(&bt), Matrix::from_array(&[
+            [3, 6],
+            [4, 8],
+            [5, 10]
+        ]));
+
+        assert_eq!(at.tensor(&b), Matrix::from_array(&[
+            [3, 4, 5],
+            [6, 8, 10]
         ]));
     }
 

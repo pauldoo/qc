@@ -1,4 +1,8 @@
-use crate::Conjugate;
+use std::{fmt::Display, iter::Sum};
+
+use num_traits::{One, Zero};
+
+use crate::{ApproxEq, Conjugate};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Complex {
@@ -16,9 +20,9 @@ impl Complex {
         Self::new(r.into(), i.into())
     }
 
-    pub const I: Self = Self::new(0.0, 1.0);
+    pub fn r(&self) -> f64 { self.r }
 
-    pub const ONE: Self = Self::new(1.0, 0.0);
+    pub fn i(&self) -> f64 { self.i }
 }
 
 impl<T> From<T> for Complex
@@ -64,6 +68,42 @@ impl std::ops::Mul for Complex {
     }
 }
 
+impl std::ops::Mul<f64> for Complex {
+    type Output = Self;
+
+    fn mul(self, rhs: f64) -> Self::Output {
+        Self::new(
+            self.r * rhs,
+            self.i * rhs,
+        )
+    }
+}
+
+
+impl Zero for Complex {
+    fn zero() -> Self {
+        Self::new(0.0, 0.0)
+    }
+
+    fn is_zero(&self) -> bool {
+        self.r.is_zero() && self.i.is_zero()
+    }
+}
+
+impl One for Complex {
+    fn one() -> Self {
+        Self::new(1.0, 0.0)
+    }
+}
+
+impl Sum for Complex {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        let mut result = Self::zero();
+        iter.for_each(|x| result += x);
+        result
+    }
+}
+
 impl Conjugate for Complex {
     /// Complex conjugate.
     fn conjugate(self: &Self) -> Self {
@@ -71,9 +111,31 @@ impl Conjugate for Complex {
     }
 }
 
+impl ApproxEq for Complex {
+    fn aeq(&self, other: &Self) -> bool {
+        self.r.aeq(&other.r) && self.i.aeq(&other.i)
+    }
+}
+
+impl Display for Complex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "({:.3} + {:.3}i)", self.r, self.i)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use num_traits::{One, Zero};
+
     use crate::{Conjugate, complex::Complex};
+
+    #[test]
+    fn display() {
+        assert_eq!(
+            "(123.456 + 0.100i)",
+            format!("{}", Complex::from(123.456, 0.1))
+        )
+    }
 
     #[test]
     fn conjugate() {
@@ -100,6 +162,8 @@ mod tests {
         let mut c = b;
         c *= a;
         assert_eq!(c, Complex::from(-7, 22));
+
+        assert_eq!(a * 2.0, Complex::from(4, 6));
     }
 
     #[test]
@@ -107,7 +171,7 @@ mod tests {
         let c: Complex = 6.into();
         assert_eq!(c, Complex::new(6.0, 0.0));
 
-        let c: Complex = Complex::ONE * 5.into() + Complex::I * 6.into();
+        let c: Complex = Complex::one() * 5.0 + Complex::from(0, 6);
         assert_eq!(c, Complex::new(5.0, 6.0));
     }
 }
